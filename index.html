@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Bank Tycoon Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #020617; font-family: 'Segoe UI', sans-serif; user-select: none; }
+        #ui-layer { position: absolute; inset: 0; pointer-events: none; z-index: 10; display: none; }
+        .pointer-all { pointer-events: all; }
+        
+        /* Start Screen */
+        #start-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: linear-gradient(135deg, #0f172a 0%, #020617 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            padding: 20px;
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(251, 191, 36, 0.3);
+            border-radius: 24px;
+            padding: 40px;
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        #side-menu {
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%) translateX(100%);
+            transition: transform 0.3s ease;
+            background: rgba(15, 23, 42, 0.9);
+            border-left: 4px solid #fbbf24;
+            height: 80vh;
+            width: 300px;
+            backdrop-filter: blur(5px);
+        }
+        #side-menu.open { transform: translateY(-50%) translateX(0); }
+        #menu-toggle {
+            position: absolute;
+            left: -40px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: #fbbf24;
+            color: #000;
+            padding: 12px 8px;
+            cursor: pointer;
+            border-radius: 8px 0 0 8px;
+            font-weight: bold;
+        }
+
+        .item-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .item-card:hover { background: #334155; transform: translateY(-2px); }
+        .item-card.selected { border: 2px solid #fbbf24; background: #334155; }
+
+        .zoom-btn {
+            width: 50px;
+            height: 50px;
+            background: #fbbf24;
+            color: black;
+            font-size: 28px;
+            font-weight: black;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: all 0.1s;
+        }
+        .zoom-btn:active { transform: scale(0.9); background: #f59e0b; }
+
+        .income-text {
+            position: absolute;
+            color: #4ade80;
+            font-weight: bold;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px black;
+            animation: floatUp 1.5s ease-out forwards;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-100px); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- START SCREEN -->
+<div id="start-screen">
+    <div class="glass-panel">
+        <h1 class="text-5xl font-black text-yellow-500 mb-2 tracking-tighter">3D BANK TYCOON</h1>
+        <p class="text-slate-400 font-bold mb-8 uppercase tracking-widest text-sm">Entwickelt von Douker Labs</p>
+        
+        <div class="space-y-4 mb-8 text-left text-sm text-slate-300 bg-slate-900/50 p-4 rounded-xl border border-slate-700">
+            <p><span class="text-yellow-500 font-bold">●</span> Baue deine eigene Bank-Filiale auf.</p>
+            <p><span class="text-yellow-500 font-bold">●</span> Stelle Personal ein für passives Einkommen.</p>
+            <p><span class="text-yellow-500 font-bold">●</span> Drehe Objekte mit der <span class="bg-slate-700 px-2 rounded text-white font-mono">R</span> Taste.</p>
+            <p><span class="text-yellow-500 font-bold">●</span> Rechte Maustaste zum Rotieren der Kamera.</p>
+        </div>
+
+        <input type="text" id="bank-name-input" placeholder="Name deiner Bank..." class="w-full bg-slate-800 border-2 border-slate-700 rounded-xl px-4 py-3 mb-6 focus:border-yellow-500 outline-none text-white font-bold">
+        
+        <button onclick="startGame()" class="w-full bg-yellow-500 hover:bg-yellow-400 text-black font-black py-4 rounded-xl transition-all transform active:scale-95 shadow-lg">SPIEL STARTEN</button>
+        
+        <div class="mt-8 pt-6 border-t border-slate-700/50 flex flex-col gap-1">
+            <p class="text-[10px] text-slate-500 uppercase tracking-widest">© 2025 Douker Labs - All Rights Reserved</p>
+            <p class="text-[10px] text-slate-400">Kreativitäts- & Designideen: <span class="text-yellow-600">Matteo / Aaron</span></p>
+        </div>
+    </div>
+</div>
+
+<!-- GAME UI -->
+<div id="ui-layer">
+    <!-- Top HUD -->
+    <div class="absolute top-0 left-0 right-0 p-4 flex justify-between items-start pointer-all">
+        <div class="flex flex-col gap-2">
+            <div class="bg-slate-900/90 text-white px-6 py-3 rounded-xl border-2 border-yellow-500 shadow-2xl flex items-center gap-4">
+                <span id="bank-name-display" class="text-xl font-black text-yellow-500 border-r border-slate-700 pr-4">BANK</span>
+                <span id="balance-display" class="text-2xl font-mono text-green-400">100.000 €</span>
+            </div>
+        </div>
+        
+        <div class="flex gap-2 bg-slate-900/90 p-2 rounded-xl border border-slate-700 shadow-lg">
+            <button onclick="setMode('view')" id="btn-view" class="mode-btn px-4 py-2 rounded-lg bg-yellow-500 text-black font-bold transition-all">Ansicht</button>
+            <button onclick="setMode('build')" id="btn-build" class="mode-btn px-4 py-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 transition-all">Bauen</button>
+            <button onclick="setMode('delete')" id="btn-delete" class="mode-btn px-4 py-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 transition-all">Löschen</button>
+        </div>
+    </div>
+
+    <!-- Zoom Controls -->
+    <div class="absolute right-6 bottom-10 flex flex-col gap-3 pointer-all">
+        <button class="zoom-btn" onclick="adjustZoom(-5)">+</button>
+        <button class="zoom-btn" onclick="adjustZoom(5)">-</button>
+    </div>
+
+    <!-- Rotation Hint -->
+    <div id="rotation-hint" class="hidden absolute bottom-10 left-1/2 -translate-x-1/2 bg-black/80 text-white px-6 py-2 rounded-full border border-yellow-500">
+        Drücke <span class="text-yellow-400 font-bold">R</span> zum Drehen
+    </div>
+
+    <!-- Sidebar -->
+    <div id="side-menu" class="pointer-all">
+        <div id="menu-toggle" onclick="toggleMenu()">◀</div>
+        <div class="p-5 h-full flex flex-col">
+            <h2 class="text-yellow-400 text-xl font-black mb-4 uppercase tracking-tighter text-center">Katalog</h2>
+            
+            <div class="flex gap-2 mb-4">
+                <button onclick="showCategory('personal')" id="cat-btn-personal" class="flex-grow py-2 rounded-lg bg-yellow-500 text-black font-bold text-xs uppercase">Personal</button>
+                <button onclick="showCategory('bau')" id="cat-btn-bau" class="flex-grow py-2 rounded-lg bg-slate-700 text-white font-bold text-xs uppercase">Bau</button>
+            </div>
+
+            <div id="personal-container" class="category-section overflow-y-auto flex-grow pr-1">
+                <div class="grid grid-cols-1 gap-2" id="personal-list"></div>
+            </div>
+
+            <div id="bau-container" class="category-section hidden overflow-y-auto flex-grow pr-1">
+                <div class="grid grid-cols-1 gap-2" id="structure-list"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let balance = 5000;
+    let currentMode = 'view';
+    let selectedItem = null;
+    let currentRotation = 0;
+    let scene, camera, renderer, raycaster, mouse;
+    let floor, objects = [];
+    let ghostObject = null;
+    let isRotatingView = false, prevX = 0, cameraAngle = Math.PI/4, cameraDist = 30;
+    
+    const items = {
+        personal: [
+            { id: 'schalter', name: 'Service-Schalter', price: 1000, income: 50, color: 0x3b82f6, icon: '👤', type: 'service_desk' },
+            { id: 'security', name: 'Sicherheitsmann', price: 1000, income: 50, color: 0x111827, icon: '🛡️', type: 'human' },
+            { id: 'buchhalter', name: 'Buchhalter', price: 2000, income: 110, color: 0x64748b, icon: '📂', type: 'laptop_desk' },
+            { id: 'lawyer', name: 'Rechtsabteilung', price: 2000, income: 2000, color: 0x7c2d12, icon: '⚖️', type: 'legal_desk' },
+            { id: 'trader', name: 'Trader', price: 5000, income: 350, color: 0x22c55e, icon: '📈', type: 'multi_screen_desk' },
+            { id: 'social', name: 'Social Media', price: 6000, income: 400, color: 0xec4899, icon: '📱', type: 'social_desk' },
+            { id: 'manager', name: 'Manager', price: 7000, income: 500, color: 0x1e3a8a, icon: '👔', type: 'manager_desk' },
+            { id: 'pruefer', name: 'Finanzprüfer', price: 40000, income: 5000, color: 0x000000, icon: '🕵️', type: 'corner_office' },
+            { id: 'ceo', name: 'CEO Suite', price: 100000, income: 15000, color: 0x4c1d95, icon: '👑', type: 'ceo_suite' }
+        ],
+        bau: [
+            { id: 'floor_m', name: 'Marmorboden', price: 1, color: 0xf1f5f9, type: 'floor', icon: '⬛' },
+            { id: 'floor_r', name: 'Roter Teppich', price: 2, color: 0x991b1b, type: 'floor', icon: '🟥' },
+            { id: 'wall_m', name: 'Marmorwand', price: 10, color: 0xe2e8f0, type: 'wall', icon: '🧱' },
+            { id: 'door_g', name: 'Glastür', price: 15, color: 0xbae6fd, type: 'door', icon: '🚪' },
+            { id: 'plant', name: 'Zierpflanze', price: 15, color: 0x22c55e, type: 'plant', icon: '🌿' },
+            { id: 'window_p', name: 'Panzerglas', price: 50, color: 0xbae6fd, type: 'window', icon: '🪟' },
+            { id: 'vault_w', name: 'Tresorwand', price: 100, color: 0x64748b, type: 'wall', icon: '🛡️' }
+        ]
+    };
+
+    function startGame() {
+        const name = document.getElementById('bank-name-input').value || "MEINE BANK";
+        document.getElementById('bank-name-display').innerText = name.toUpperCase();
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('ui-layer').style.display = 'block';
+        init3D();
+        renderLists();
+        updateUI();
+    }
+
+    function init3D() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0f172a);
+        
+        camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        updateCamPos();
+
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+        dirLight.position.set(20, 40, 20);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        floor = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+        scene.add(new THREE.GridHelper(100, 50, 0x334155, 0x1e293b));
+
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+
+        window.addEventListener('resize', onResize);
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mousedown', onDown);
+        window.addEventListener('mouseup', () => isRotatingView = false);
+        window.addEventListener('wheel', e => adjustZoom(e.deltaY * 0.05));
+        window.addEventListener('keydown', e => {
+            if(e.key.toLowerCase() === 'r') {
+                currentRotation += Math.PI / 2;
+                if(ghostObject) ghostObject.rotation.y = currentRotation;
+            }
+        });
+
+        setInterval(processIncome, 5000);
+        animate();
+    }
+
+    function updateCamPos() {
+        camera.position.x = Math.cos(cameraAngle) * cameraDist;
+        camera.position.z = Math.sin(cameraAngle) * cameraDist;
+        camera.position.y = cameraDist * 0.8;
+        camera.lookAt(0, 0, 0);
+    }
+
+    function adjustZoom(delta) {
+        cameraDist = Math.max(10, Math.min(80, cameraDist + delta));
+        updateCamPos();
+    }
+
+    function onMouseMove(e) {
+        mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        if(isRotatingView) {
+            cameraAngle -= (e.clientX - prevX) * 0.005;
+            updateCamPos();
+        }
+        prevX = e.clientX;
+    }
+
+    function onDown(e) {
+        if(e.button === 2) { isRotatingView = true; return; }
+        if(e.button === 0 && e.target === renderer.domElement) {
+            raycaster.setFromCamera(mouse, camera);
+            if(currentMode === 'build' && selectedItem) {
+                const intersect = raycaster.intersectObject(floor)[0];
+                if(intersect) {
+                    const pos = getGridPos(intersect.point, selectedItem);
+                    if(balance >= selectedItem.price) {
+                        placeObject(pos.x, pos.z, selectedItem);
+                        balance -= selectedItem.price;
+                        updateUI();
+                    }
+                }
+            } else if(currentMode === 'delete') {
+                const intersect = raycaster.intersectObjects(objects, true)[0];
+                if(intersect) {
+                    let obj = intersect.object;
+                    while(obj.parent && obj.parent !== scene) obj = obj.parent;
+                    balance += (obj.userData.price || 0);
+                    scene.remove(obj);
+                    objects = objects.filter(o => o !== obj);
+                    updateUI();
+                }
+            }
+        }
+    }
+
+    function getGridPos(pt, item) {
+        const g = 2;
+        let x = Math.round(pt.x / g) * g;
+        let z = Math.round(pt.z / g) * g;
+        if(['wall', 'window', 'door'].includes(item.type)) {
+            const rot = Math.round(currentRotation / (Math.PI/2)) % 4;
+            if(rot % 2 === 0) x = Math.floor(pt.x/g)*g + g/2;
+            else z = Math.floor(pt.z/g)*g + g/2;
+        }
+        return {x, z};
+    }
+
+    function createMesh(item, isGhost = false) {
+        const group = new THREE.Group();
+        group.userData = { ...item };
+        const opacity = isGhost ? 0.5 : 1;
+        const mat = (c, op = opacity) => new THREE.MeshStandardMaterial({ 
+            color: isGhost ? 0x00ff00 : c, 
+            transparent: true, 
+            opacity: isGhost ? 0.4 : op 
+        });
+
+        if(item.type === 'floor') {
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(2,2), mat(item.color));
+            m.rotation.x = -Math.PI/2; m.position.y = 0.01; group.add(m);
+        } else if(['wall', 'window', 'door'].includes(item.type)) {
+            const isWall = item.type === 'wall';
+            const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2.5, 0.2), mat(item.color, isWall ? 1 : 0.4));
+            m.position.y = 1.25; group.add(m);
+            
+            if(item.type === 'door') {
+                const handle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), mat(0xcccccc, 1));
+                handle.position.set(0.6, 1.2, 0.15);
+                group.add(handle);
+                const handleBack = handle.clone();
+                handleBack.position.z = -0.15;
+                group.add(handleBack);
+            }
+        } else if(item.type === 'human') {
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 1.2), mat(item.color));
+            body.position.y = 0.6; group.add(body);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.25), mat(item.color));
+            head.position.y = 1.35; group.add(head);
+        } else if(item.type === 'plant') {
+            const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.2, 0.4), mat(0x78350f));
+            pot.position.y = 0.2; group.add(pot);
+            const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.5), mat(0x22c55e));
+            leaf.position.y = 0.7; group.add(leaf);
+        } else {
+            const dW = (item.id === 'ceo' || item.id === 'pruefer') ? 2.5 : 1.8;
+            const dD = 1.2;
+            const desk = new THREE.Mesh(new THREE.BoxGeometry(dW, 0.1, dD), mat(0x4a3728));
+            desk.position.y = 0.8; group.add(desk);
+
+            for(let x of [-1, 1]) for(let z of [-1, 1]) {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), mat(0x4a3728));
+                leg.position.set(x*(dW/2.2), 0.4, z*(dD/2.2)); group.add(leg);
+            }
+
+            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 1), mat(item.color));
+            p.position.set(0, 0.5, -0.9); group.add(p);
+            const h = new THREE.Mesh(new THREE.SphereGeometry(0.22), mat(item.color));
+            h.position.set(0, 1.15, -0.9); group.add(h);
+
+            // Details
+            if(item.id === 'schalter') {
+                const glass = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.0, 0.05), mat(0xbae6fd, 0.2));
+                glass.position.set(0, 1.3, 0.4); group.add(glass);
+                const pc = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.15), mat(0x111111));
+                pc.position.set(-0.3, 0.95, 0.1); group.add(pc);
+            }
+            if(item.id === 'buchhalter' || item.id === 'lawyer' || item.id === 'manager') {
+                const lap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.35), mat(0x111111));
+                lap.position.set(0, 0.83, 0); group.add(lap);
+                const scr = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.02), mat(0x222222));
+                scr.position.set(0, 1, -0.15); scr.rotation.x = 0.2; group.add(scr);
+                
+                if(item.id === 'lawyer') {
+                    for(let i=0; i<10; i++) {
+                        const f = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.5), mat(0xf8fafc));
+                        f.position.set(1.2, 0.05+i*0.08, 0.5); group.add(f);
+                    }
+                }
+                if(item.id === 'manager') {
+                    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.15), mat(0xffffff));
+                    mug.position.set(0.6, 0.88, 0.2); group.add(mug);
+                }
+            }
+            if(item.id === 'trader' || item.id === 'social') {
+                const n = item.id === 'trader' ? 3 : 1;
+                for(let i=0; i<n; i++) {
+                    const m = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.05), mat(0x111111));
+                    m.position.set((i-(n-1)/2)*0.65, 1.1, 0.1); 
+                    if(n>1) m.rotation.y = (i-(n-1)/2)*-0.3;
+                    group.add(m);
+                }
+            }
+            if(item.id === 'pruefer') {
+                for(let i=0; i<15; i++) {
+                    const f = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.5), mat(0xfef08a));
+                    f.position.set(1.0, 0.85+i*0.08, 0); group.add(f);
+                }
+            }
+            if(item.id === 'ceo') {
+                // Hauptschreibtisch Laptop
+                const mainLap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.35), mat(0x111111));
+                mainLap.position.set(0, 0.83, -0.2); group.add(mainLap);
+                const mainScr = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.02), mat(0x222222));
+                mainScr.position.set(0, 1, -0.35); mainScr.rotation.x = 0.2; group.add(mainScr);
+
+                // Seitenschreibtisch
+                const sD = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 1), mat(0x4a3728));
+                sD.position.set(1.8, 0.8, 1.2); sD.rotation.y = Math.PI/4; group.add(sD);
+                
+                // Assistentin (mit Kopf!)
+                const asBody = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 1), mat(0xec4899));
+                asBody.position.set(2.2, 0.5, 2); group.add(asBody);
+                const asHead = new THREE.Mesh(new THREE.SphereGeometry(0.22), mat(0xec4899));
+                asHead.position.set(2.2, 1.15, 2); group.add(asHead);
+
+                // Assistentin Laptop
+                const asLap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.35), mat(0x111111));
+                asLap.position.set(1.8, 0.83, 1.2); asLap.rotation.y = Math.PI/4; group.add(asLap);
+                const asScr = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.02), mat(0x222222));
+                asScr.position.set(1.7, 1, 1.1); asScr.rotation.y = Math.PI/4; asScr.rotation.x = 0.2; group.add(asScr);
+
+                // Papierstapel (bleibt!)
+                for(let i=0; i<15; i++) {
+                    const f = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.4), mat(0xffffff));
+                    f.position.set(-1.8, 0.05+i*0.1, 1.2); group.add(f);
+                }
+            }
+        }
+        return group;
+    }
+
+    function placeObject(x, z, item) {
+        const m = createMesh(item);
+        m.position.set(x, 0, z);
+        m.rotation.y = currentRotation;
+        scene.add(m);
+        objects.push(m);
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        if(currentMode === 'build' && selectedItem) {
+            raycaster.setFromCamera(mouse, camera);
+            const inter = raycaster.intersectObject(floor)[0];
+            if(inter) {
+                const pos = getGridPos(inter.point, selectedItem);
+                if(!ghostObject || ghostObject.userData.id !== selectedItem.id) {
+                    if(ghostObject) scene.remove(ghostObject);
+                    ghostObject = createMesh(selectedItem, true);
+                    scene.add(ghostObject);
+                }
+                ghostObject.position.set(pos.x, 0.05, pos.z);
+                ghostObject.rotation.y = currentRotation;
+                ghostObject.visible = true;
+                document.getElementById('rotation-hint').classList.remove('hidden');
+            }
+        } else {
+            if(ghostObject) ghostObject.visible = false;
+            document.getElementById('rotation-hint').classList.add('hidden');
+        }
+        renderer.render(scene, camera);
+    }
+
+    function onResize() { 
+        camera.aspect = window.innerWidth / window.innerHeight; 
+        camera.updateProjectionMatrix(); 
+        renderer.setSize(window.innerWidth, window.innerHeight); 
+    }
+    
+    function setMode(m) {
+        currentMode = m;
+        document.querySelectorAll('.mode-btn').forEach(b => { 
+            b.classList.replace('bg-yellow-500', 'bg-slate-800'); 
+            b.classList.replace('text-black', 'text-white'); 
+        });
+        document.getElementById('btn-'+m).classList.replace('bg-slate-800', 'bg-yellow-500');
+        document.getElementById('btn-'+m).classList.replace('text-white', 'text-black');
+    }
+
+    function toggleMenu() { 
+        document.getElementById('side-menu').classList.toggle('open'); 
+        document.getElementById('menu-toggle').innerText = document.getElementById('side-menu').classList.contains('open') ? '▶' : '◀'; 
+    }
+
+    function showCategory(c) {
+        document.querySelectorAll('.category-section').forEach(s => s.classList.add('hidden'));
+        document.querySelectorAll('[id^="cat-btn-"]').forEach(b => { 
+            b.classList.replace('bg-yellow-500', 'bg-slate-700'); 
+            b.classList.replace('text-black', 'text-white'); 
+        });
+        document.getElementById(c+'-container').classList.remove('hidden');
+        document.getElementById('cat-btn-'+c).classList.replace('bg-slate-700', 'bg-yellow-500');
+        document.getElementById('cat-btn-'+c).classList.replace('text-white', 'text-black');
+    }
+
+    function updateUI() { 
+        document.getElementById('balance-display').innerText = balance.toLocaleString() + ' €'; 
+    }
+
+    function processIncome() {
+        objects.forEach(o => {
+            if(o.userData.income) {
+                balance += o.userData.income;
+                const v = new THREE.Vector3(); o.getWorldPosition(v); v.y += 2; v.project(camera);
+                const x = (v.x*.5+.5)*window.innerWidth, y = (-(v.y*.5-.5))*window.innerHeight;
+                const el = document.createElement('div'); el.className = 'income-text'; 
+                el.style.left = x+'px'; el.style.top = y+'px'; el.innerText = '+'+o.userData.income+'€';
+                document.body.appendChild(el); setTimeout(()=>el.remove(), 1500);
+            }
+        });
+        updateUI();
+    }
+
+    function renderLists() {
+        const pL = document.getElementById('personal-list'), bL = document.getElementById('structure-list');
+        [...items.personal].sort((a,b)=>a.price-b.price).forEach(i => pL.appendChild(createCard(i)));
+        [...items.bau].sort((a,b)=>a.price-b.price).forEach(i => bL.appendChild(createCard(i)));
+    }
+
+    function createCard(i) {
+        const d = document.createElement('div'); 
+        d.className = 'item-card p-3 rounded-xl flex items-center gap-3';
+        d.innerHTML = `<div class="text-2xl">${i.icon}</div><div><div class="text-white text-xs font-bold">${i.name}</div><div class="text-yellow-500 text-[10px] font-mono">${i.price.toLocaleString()}€</div></div>`;
+        d.onclick = (e) => { 
+            e.stopPropagation(); 
+            selectedItem = i; 
+            setMode('build'); 
+        };
+        return d;
+    }
+</script>
+</body>
+</html>
